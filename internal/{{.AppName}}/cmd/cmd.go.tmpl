@@ -1,0 +1,76 @@
+package cmd
+
+import (
+	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
+
+{{- range .Placeholders.subcommands}}
+	"{{$.Module}}/internal/{{$.AppName}}/cmd/{{index . "name"}}"
+{{- end}}
+	cmdutil "{{.Module}}/internal/{{.AppName}}/cmd/util"
+	"{{.Module}}/internal/{{.AppName}}/cmd/version"
+	clioptions "{{.Module}}/internal/{{.AppName}}/options"
+	"github.com/verda-cloud/verdagostack/pkg/log"
+)
+
+// NewRootCommand creates the root `{{.AppName}}` cobra command with all subcommands
+// organised into logical groups.
+func NewRootCommand(ioStreams cmdutil.IOStreams) *cobra.Command {
+	opts := clioptions.NewOptions()
+
+	cmd := &cobra.Command{
+		Use:   "{{.AppName}}",
+		Short: "{{.Placeholders.description}}",
+		Long: cmdutil.LongDesc(`
+			{{.Placeholders.description}}
+
+			Configuration is resolved from multiple sources in order of precedence:
+			  1. Command-line flags (highest priority)
+			  2. Environment variables with {{upper (snakeCase .AppName)}}_ prefix
+			  3. Config file: ~/.{{.AppName}}/{{.AppName}}.yaml or --config path
+			  4. Built-in defaults`),
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			opts.Complete()
+			if err := opts.Validate(); err != nil {
+				return err
+			}
+			log.Init(opts.Log)
+			return nil
+		},
+	}
+
+	opts.AddFlags(cmd.PersistentFlags())
+	_ = viper.BindPFlags(cmd.PersistentFlags())
+
+	cobra.OnInitialize(func() {
+		initConfig(viper.GetString(clioptions.FlagConfig))
+	})
+
+	f := cmdutil.NewFactory(opts)
+
+	groups := cmdutil.CommandGroups{
+{{- if .Placeholders.subcommands}}
+		{
+			Message: "Commands:",
+			Commands: []*cobra.Command{
+{{- range .Placeholders.subcommands}}
+				{{index . "name"}}.NewCmd{{pascalCase (index . "name")}}(f, ioStreams),
+{{- end}}
+			},
+		},
+{{- end}}
+		{
+			Message: "Other Commands:",
+			Commands: []*cobra.Command{
+				version.NewCmdVersion(f, ioStreams),
+			},
+		},
+	}
+
+	groups.Add(cmd)
+	cmdutil.SetUsageTemplate(cmd, groups)
+
+	return cmd
+}

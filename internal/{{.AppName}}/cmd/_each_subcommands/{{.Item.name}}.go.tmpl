@@ -1,0 +1,56 @@
+package {{.Item.name}}
+
+import (
+	"fmt"
+
+	"github.com/spf13/cobra"
+
+	cmdutil "{{.Module}}/internal/{{.AppName}}/cmd/util"
+	"github.com/verda-cloud/verdagostack/pkg/tui"
+)
+
+// Options holds the configuration for the {{.Item.name}} command.
+type Options struct {
+	status tui.Status
+	cmdutil.IOStreams
+}
+
+// NewOptions returns Options with sensible defaults.
+func NewOptions(ioStreams cmdutil.IOStreams) *Options {
+	return &Options{IOStreams: ioStreams}
+}
+
+// NewCmd{{pascalCase .Item.name}} creates the {{.Item.name}} cobra command.
+func NewCmd{{pascalCase .Item.name}}(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
+	o := NewOptions(ioStreams)
+
+	cmd := &cobra.Command{
+		Use:   "{{.Item.name}}",
+		Short: "{{.Item.description}}",
+		Long:  cmdutil.LongDesc(`{{.Item.description}}`),
+		Run: func(cmd *cobra.Command, args []string) {
+			cmdutil.CheckErr(o.Complete(f, cmd, args))
+			cmdutil.CheckErr(o.Validate())
+			cmdutil.CheckErr(o.Run())
+		},
+	}
+
+	return cmd
+}
+
+// Complete derives fields from Factory and command context.
+func (o *Options) Complete(f cmdutil.Factory, cmd *cobra.Command, args []string) error {
+	o.status = f.Status()
+	return nil
+}
+
+// Validate checks that options are consistent.
+func (o *Options) Validate() error {
+	return nil
+}
+
+// Run executes the {{.Item.name}} logic.
+func (o *Options) Run() error {
+	fmt.Fprintf(o.Out, "{{.Item.name}} executed successfully\n")
+	return nil
+}

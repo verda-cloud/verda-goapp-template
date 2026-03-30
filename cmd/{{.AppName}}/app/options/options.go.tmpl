@@ -1,0 +1,111 @@
+package options
+
+import (
+	{{snakeCase .AppName}} "{{.Module}}/internal/{{.AppName}}"
+	"github.com/verda-cloud/verdagostack/pkg/app"
+	"github.com/verda-cloud/verdagostack/pkg/options"
+{{- if .Placeholders.with_observability}}
+	"github.com/verda-cloud/verdagostack/pkg/otel"
+{{- end}}
+
+	utilerrors "errors"
+)
+
+var _ app.NamedFlagSetOptions = (*ServerOptions)(nil)
+
+type ServerOptions struct {
+{{- if or (eq .Placeholders.server_type "gin") (eq .Placeholders.server_type "http") (eq .Placeholders.server_type "grpc-gateway")}}
+	HTTP *options.InsecureServingOptions `json:"http" mapstructure:"http"`
+{{- end}}
+{{- if or (eq .Placeholders.server_type "grpc") (eq .Placeholders.server_type "grpc-gateway")}}
+	GRPC *options.GRPCOptions `json:"grpc" mapstructure:"grpc"`
+{{- end}}
+{{- if .Placeholders.with_observability}}
+	Observability *options.ObservabilityOptions `json:"observability" mapstructure:"observability"`
+	OTel          *otel.OTelOptions             `json:"otel" mapstructure:"otel"`
+{{- end}}
+}
+
+func NewServerOptions() *ServerOptions {
+{{- if or (eq .Placeholders.server_type "gin") (eq .Placeholders.server_type "http") (eq .Placeholders.server_type "grpc-gateway")}}
+	httpOpts := options.NewInsecureServingOptions()
+	httpOpts.Addr = ":8080"
+{{- end}}
+{{- if or (eq .Placeholders.server_type "grpc") (eq .Placeholders.server_type "grpc-gateway")}}
+	grpcOpts := options.NewGRPCOptions()
+	grpcOpts.Addr = ":9090"
+{{- end}}
+{{- if .Placeholders.with_observability}}
+
+	obsOpts := options.NewObservabilityOptions()
+	obsOpts.BindAddress = "0.0.0.0:9091"
+
+	otelOpts := otel.NewOTelOptions()
+	otelOpts.ServiceName = "{{.AppName}}"
+{{- end}}
+
+	return &ServerOptions{
+{{- if or (eq .Placeholders.server_type "gin") (eq .Placeholders.server_type "http") (eq .Placeholders.server_type "grpc-gateway")}}
+		HTTP: httpOpts,
+{{- end}}
+{{- if or (eq .Placeholders.server_type "grpc") (eq .Placeholders.server_type "grpc-gateway")}}
+		GRPC: grpcOpts,
+{{- end}}
+{{- if .Placeholders.with_observability}}
+		Observability: obsOpts,
+		OTel:          otelOpts,
+{{- end}}
+	}
+}
+
+func (o *ServerOptions) Flags() app.NamedFlagSets {
+	var nfs app.NamedFlagSets
+
+{{- if or (eq .Placeholders.server_type "gin") (eq .Placeholders.server_type "http") (eq .Placeholders.server_type "grpc-gateway")}}
+	o.HTTP.AddFlags(nfs.FlagSet("http"), "http")
+{{- end}}
+{{- if or (eq .Placeholders.server_type "grpc") (eq .Placeholders.server_type "grpc-gateway")}}
+	o.GRPC.AddFlags(nfs.FlagSet("grpc"), "grpc")
+{{- end}}
+{{- if .Placeholders.with_observability}}
+	o.Observability.AddFlags(nfs.FlagSet("observability"), "observability")
+	o.OTel.AddFlags(nfs.FlagSet("otel"), "otel")
+{{- end}}
+
+	return nfs
+}
+
+func (o *ServerOptions) Complete() error {
+	return nil
+}
+
+func (o *ServerOptions) Validate() error {
+	var errs []error
+{{- if or (eq .Placeholders.server_type "gin") (eq .Placeholders.server_type "http") (eq .Placeholders.server_type "grpc-gateway")}}
+	errs = append(errs, o.HTTP.Validate()...)
+{{- end}}
+{{- if or (eq .Placeholders.server_type "grpc") (eq .Placeholders.server_type "grpc-gateway")}}
+	errs = append(errs, o.GRPC.Validate()...)
+{{- end}}
+{{- if .Placeholders.with_observability}}
+	errs = append(errs, o.Observability.Validate()...)
+	errs = append(errs, o.OTel.Validate()...)
+{{- end}}
+	return utilerrors.Join(errs...)
+}
+
+// Config builds a runtime Config from the CLI options.
+func (o *ServerOptions) Config() (*{{snakeCase .AppName}}.Config, error) {
+	return &{{snakeCase .AppName}}.Config{
+{{- if or (eq .Placeholders.server_type "gin") (eq .Placeholders.server_type "http") (eq .Placeholders.server_type "grpc-gateway")}}
+		HTTP: o.HTTP,
+{{- end}}
+{{- if or (eq .Placeholders.server_type "grpc") (eq .Placeholders.server_type "grpc-gateway")}}
+		GRPC: o.GRPC,
+{{- end}}
+{{- if .Placeholders.with_observability}}
+		Observability: o.Observability,
+		ServiceName:   o.OTel.ServiceName,
+{{- end}}
+	}, nil
+}

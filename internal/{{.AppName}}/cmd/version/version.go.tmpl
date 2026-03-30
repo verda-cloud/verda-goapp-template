@@ -1,0 +1,22 @@
+package version
+
+import (
+	"fmt"
+
+	"github.com/spf13/cobra"
+
+	cmdutil "{{.Module}}/internal/{{.AppName}}/cmd/util"
+	"github.com/verda-cloud/verdagostack/pkg/version"
+)
+
+// NewCmdVersion creates the version cobra command.
+func NewCmdVersion(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print the version information",
+		Long:  cmdutil.LongDesc("Print the build and version information for {{.AppName}}."),
+		Run: func(cmd *cobra.Command, args []string) {
+			fmt.Fprintln(ioStreams.Out, version.Get().ToJSON())
+		},
+	}
+}

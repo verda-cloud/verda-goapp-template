@@ -1,0 +1,102 @@
+template:
+  description: "verdastack Go application template — web services and CLI tools"
+
+  exclude:
+    - "*.png"
+    - "*.woff2"
+    - "go.sum"
+    - "command_groups.go"
+
+  ignore:
+    - "verda-gen.yaml"
+    - "hooks/"
+    - ".git/"
+    - "requirements.md"
+    # Maintainer docs for AI / template authors (not part of generated apps)
+    - "AGENTS.md"
+    - "agent.md"
+    - "docs/ai/"
+    # Dev-only: smoke tests and local generation output (must not ship in generated apps)
+    - "test/"
+    - "tmp/"
+    - ".ai/"
+
+placeholders:
+  - name: app_type
+    type: string
+    prompt: "What type of application are you building?"
+    choices: [webapp, cli]
+    default: webapp
+
+  - name: server_type
+    type: string
+    prompt: "Which server type?"
+    choices: [gin, http, grpc, grpc-gateway]
+    default: gin
+    when: 'app_type == "webapp"'
+
+  - name: description
+    type: string
+    prompt: "Short description of your project"
+    default: "A new Go service"
+
+  - name: with_observability
+    type: bool
+    prompt: "Include OpenTelemetry tracing + Prometheus metrics?"
+    default: true
+    when: 'app_type == "webapp"'
+
+  - name: subcommands
+    type: list
+    prompt: "Add a subcommand (leave name blank to finish)"
+    when: 'app_type == "cli"'
+    item_fields:
+      - name: name
+        prompt: "Command name"
+      - name: description
+        prompt: "Short description"
+        optional: true
+
+conditionals:
+  - when: 'app_type == "cli"'
+    ignore:
+      - "cmd/{{.AppName}}/app/"
+      - "internal/{{.AppName}}/server.go.tmpl"
+      - "internal/{{.AppName}}/handler/"
+      - "internal/{{.AppName}}/service/"
+      - "api/"
+      - "buf.yaml.tmpl"
+      - "buf.gen.yaml.tmpl"
+      - "configs/"
+
+  - when: 'app_type == "webapp"'
+    ignore:
+      - "internal/{{.AppName}}/cmd/"
+      - "internal/{{.AppName}}/options/"
+
+  - when: 'server_type == "gin"'
+    ignore:
+      - "internal/{{.AppName}}/service/"
+      - "api/"
+      - "buf.yaml.tmpl"
+      - "buf.gen.yaml.tmpl"
+
+  - when: 'server_type == "http"'
+    ignore:
+      - "internal/{{.AppName}}/service/"
+      - "internal/{{.AppName}}/handler/"
+      - "api/"
+      - "buf.yaml.tmpl"
+      - "buf.gen.yaml.tmpl"
+
+  - when: 'server_type == "grpc"'
+    ignore:
+      - "internal/{{.AppName}}/handler/"
+
+  - when: 'server_type == "grpc-gateway"'
+    ignore:
+      - "internal/{{.AppName}}/handler/"
+
+hooks:
+  post:
+    - "hooks/post.sh"

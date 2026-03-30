@@ -1,0 +1,207 @@
+package {{snakeCase .AppName}}
+
+import (
+	"context"
+	"log/slog"
+{{- if eq .Placeholders.server_type "gin"}}
+
+	"github.com/gin-gonic/gin"
+{{- if .Placeholders.with_observability}}
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
+{{- end}}
+
+	"{{.Module}}/internal/{{.AppName}}/handler"
+{{- if .Placeholders.with_observability}}
+	ginmw "github.com/verda-cloud/verdagostack/pkg/middleware/gin"
+{{- end}}
+{{- end}}
+{{- if eq .Placeholders.server_type "http"}}
+	"net/http"
+{{- end}}
+{{- if or (eq .Placeholders.server_type "grpc") (eq .Placeholders.server_type "grpc-gateway")}}
+	"google.golang.org/grpc"
+{{- end}}
+{{- if eq .Placeholders.server_type "grpc-gateway"}}
+	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
+{{- end}}
+	"github.com/verda-cloud/verdagostack/pkg/options"
+	"github.com/verda-cloud/verdagostack/pkg/server"
+)
+
+// Config holds the runtime configuration built from ServerOptions.
+type Config struct {
+{{- if or (eq .Placeholders.server_type "gin") (eq .Placeholders.server_type "http") (eq .Placeholders.server_type "grpc-gateway")}}
+	HTTP *options.InsecureServingOptions
+{{- end}}
+{{- if or (eq .Placeholders.server_type "grpc") (eq .Placeholders.server_type "grpc-gateway")}}
+	GRPC *options.GRPCOptions
+{{- end}}
+{{- if .Placeholders.with_observability}}
+	Observability *options.ObservabilityOptions
+	ServiceName   string
+{{- end}}
+}
+
+{{- if eq .Placeholders.server_type "gin"}}
+
+// Server is the running {{.AppName}} instance.
+type Server struct {
+	cfg    *Config
+	ginSrv *server.GinServer
+}
+
+// NewServer creates a fully wired Server from the Config.
+func (c *Config) NewServer(_ context.Context) (*Server, error) {
+	engine := newGinEngine({{- if .Placeholders.with_observability}}c.ServiceName{{- end}})
+
+	h := handler.New()
+	h.Register(engine)
+
+	ginSrv := server.NewGinServer(c.HTTP, nil, engine)
+
+	return &Server{cfg: c, ginSrv: ginSrv}, nil
+}
+
+// Run starts the server and blocks until the context is cancelled.
+func (s *Server) Run(ctx context.Context) error {
+{{- if .Placeholders.with_observability}}
+	go func() {
+		if err := s.cfg.Observability.Serve(); err != nil {
+			slog.Error("observability server failed", "error", err)
+		}
+	}()
+
+{{- end}}
+	slog.Info("{{.AppName}} listening", "addr", s.cfg.HTTP.Addr)
+	return server.Serve(ctx, s.ginSrv)
+}
+
+func newGinEngine({{- if .Placeholders.with_observability}}serviceName string{{- end}}) *gin.Engine {
+	gin.SetMode(gin.ReleaseMode)
+	engine := gin.New()
+	engine.Use(gin.Recovery())
+{{- if .Placeholders.with_observability}}
+	engine.Use(otelgin.Middleware(serviceName))
+	engine.Use(ginmw.Observability(
+		ginmw.WithSkipMetrics(),
+		ginmw.WithTraceInjection(ginmw.InjectBoth),
+	))
+{{- end}}
+	return engine
+}
+{{- end}}
+
+{{- if eq .Placeholders.server_type "http"}}
+
+// Server is the running {{.AppName}} instance.
+type Server struct {
+	cfg     *Config
+	httpSrv *server.HTTPServer
+}
+
+// NewServer creates a fully wired Server from the Config.
+func (c *Config) NewServer(_ context.Context) (*Server, error) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	})
+	mux.HandleFunc("GET /api/v1/hello", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"message": "Hello from {{.AppName}}"}`))
+	})
+
+	httpSrv := server.NewHTTPServer(c.HTTP, nil, mux)
+
+	return &Server{cfg: c, httpSrv: httpSrv}, nil
+}
+
+// Run starts the server and blocks until the context is cancelled.
+func (s *Server) Run(ctx context.Context) error {
+{{- if .Placeholders.with_observability}}
+	go func() {
+		if err := s.cfg.Observability.Serve(); err != nil {
+			slog.Error("observability server failed", "error", err)
+		}
+	}()
+
+{{- end}}
+	slog.Info("{{.AppName}} listening", "addr", s.cfg.HTTP.Addr)
+	return server.Serve(ctx, s.httpSrv)
+}
+{{- end}}
+
+{{- if eq .Placeholders.server_type "grpc"}}
+
+// Server is the running {{.AppName}} instance.
+type Server struct {
+	cfg     *Config
+	grpcSrv *server.GRPCServer
+}
+
+// NewServer creates a fully wired Server from the Config.
+func (c *Config) NewServer(_ context.Context) (*Server, error) {
+	grpcSrv := server.NewGRPCServer(c.GRPC, nil, nil, func(s *grpc.Server) {
+		// TODO: Register your gRPC service implementations here.
+	})
+
+	return &Server{cfg: c, grpcSrv: grpcSrv}, nil
+}
+
+// Run starts the gRPC server and blocks until the context is cancelled.
+func (s *Server) Run(ctx context.Context) error {
+{{- if .Placeholders.with_observability}}
+	go func() {
+		if err := s.cfg.Observability.Serve(); err != nil {
+			slog.Error("observability server failed", "error", err)
+		}
+	}()
+
+{{- end}}
+	slog.Info("{{.AppName}} gRPC listening", "addr", s.cfg.GRPC.Addr)
+	return server.Serve(ctx, s.grpcSrv)
+}
+{{- end}}
+
+{{- if eq .Placeholders.server_type "grpc-gateway"}}
+
+// Server is the running {{.AppName}} instance.
+type Server struct {
+	cfg        *Config
+	grpcSrv    *server.GRPCServer
+	gatewaySrv *server.GRPCGatewayServer
+}
+
+// NewServer creates a fully wired Server from the Config.
+func (c *Config) NewServer(_ context.Context) (*Server, error) {
+	grpcSrv := server.NewGRPCServer(c.GRPC, nil, nil, func(s *grpc.Server) {
+		// TODO: Register your gRPC service implementations here.
+	})
+
+	gatewaySrv := server.NewGRPCGatewayServer(c.HTTP, c.GRPC, nil, func(ctx context.Context, mux *runtime.ServeMux, endpoint string, opts []grpc.DialOption) error {
+		// TODO: Register your gRPC-Gateway handlers here.
+		return nil
+	})
+
+	return &Server{cfg: c, grpcSrv: grpcSrv, gatewaySrv: gatewaySrv}, nil
+}
+
+// Run starts both the gRPC and gateway servers.
+func (s *Server) Run(ctx context.Context) error {
+{{- if .Placeholders.with_observability}}
+	go func() {
+		if err := s.cfg.Observability.Serve(); err != nil {
+			slog.Error("observability server failed", "error", err)
+		}
+	}()
+
+{{- end}}
+	slog.Info("{{.AppName}} gRPC listening", "addr", s.cfg.GRPC.Addr)
+	slog.Info("{{.AppName}} gateway listening", "addr", s.cfg.HTTP.Addr)
+
+	errCh := make(chan error, 2)
+	go func() { errCh <- server.Serve(ctx, s.grpcSrv) }()
+	go func() { errCh <- server.Serve(ctx, s.gatewaySrv) }()
+	return <-errCh
+}
+{{- end}}

@@ -1,0 +1,27 @@
+{{- if eq .Placeholders.app_type "webapp" -}}
+package main
+
+import "{{.Module}}/cmd/{{.AppName}}/app"
+
+func main() {
+	app.NewApp().Run()
+}
+{{- else -}}
+package main
+
+import (
+	"fmt"
+	"os"
+
+	cmd "{{.Module}}/internal/{{.AppName}}/cmd"
+	cmdutil "{{.Module}}/internal/{{.AppName}}/cmd/util"
+)
+
+func main() {
+	root := cmd.NewRootCommand(cmdutil.NewStdIOStreams())
+	if err := root.Execute(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+{{- end}}

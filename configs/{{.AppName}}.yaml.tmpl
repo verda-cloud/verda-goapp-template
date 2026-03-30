@@ -1,0 +1,26 @@
+{{- if or (eq .Placeholders.server_type "gin") (eq .Placeholders.server_type "http") (eq .Placeholders.server_type "grpc-gateway")}}
+http:
+  addr: ":8080"
+  timeout: 30s
+{{- end}}
+{{- if or (eq .Placeholders.server_type "grpc") (eq .Placeholders.server_type "grpc-gateway")}}
+
+grpc:
+  addr: ":9090"
+{{- end}}
+{{- if .Placeholders.with_observability}}
+
+observability:
+  bind-address: "0.0.0.0:9091"
+  enable-pprof: false
+
+otel:
+  mode: "prometheus"
+  endpoint: "localhost:4317"
+  service-name: "{{.AppName}}"
+  insecure: true
+{{- end}}
+
+log:
+  level: "info"
+  format: "console"

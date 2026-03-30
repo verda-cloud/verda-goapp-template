@@ -1,0 +1,94 @@
+package options
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/spf13/pflag"
+	"github.com/spf13/viper"
+
+	"github.com/verda-cloud/verdagostack/pkg/log"
+)
+
+const FlagConfig = "config"
+
+// Options holds the shared CLI configuration that is resolved once in the
+// root command and made available to all subcommands through the Factory.
+type Options struct {
+	Config  string
+	Server  string
+	Timeout time.Duration
+
+	Log         *log.Options
+	UserOptions *UserOptions
+}
+
+// UserOptions holds authentication-related options.
+type UserOptions struct {
+	Username    string
+	Password    string
+	BearerToken string
+}
+
+// NewOptions returns Options with sensible defaults.
+func NewOptions() *Options {
+	logOpts := log.NewOptions()
+	logOpts.EnableColor = true
+
+	return &Options{
+		Server:      "http://localhost:8080",
+		Timeout:     30 * time.Second,
+		Log:         logOpts,
+		UserOptions: &UserOptions{},
+	}
+}
+
+// AddFlags binds the shared flags to the given flag set.
+func (o *Options) AddFlags(fs *pflag.FlagSet) {
+	fs.StringVar(&o.Config, FlagConfig, o.Config, "Path to a {{.AppName}} config file (YAML)")
+	fs.StringVar(&o.Server, "server", o.Server, "API server address")
+	fs.DurationVar(&o.Timeout, "timeout", o.Timeout, "Default HTTP request timeout")
+	o.UserOptions.AddFlags(fs)
+	o.Log.AddFlags(fs)
+}
+
+// AddFlags binds authentication flags to the given flag set.
+func (o *UserOptions) AddFlags(fs *pflag.FlagSet) {
+	fs.StringVar(&o.Username, "user.username", o.Username, "Username for authentication")
+	fs.StringVar(&o.Password, "user.password", o.Password, "Password for authentication")
+	fs.StringVar(&o.BearerToken, "user.token", o.BearerToken, "Bearer token (overrides username/password)")
+}
+
+// Complete fills in zero-value fields from viper (config file / env).
+func (o *Options) Complete() {
+	if o.Config == "" {
+		o.Config = viper.GetString(FlagConfig)
+	}
+	if o.Server == "" {
+		o.Server = viper.GetString("server")
+	}
+	if o.Timeout == 0 {
+		o.Timeout = viper.GetDuration("timeout")
+	}
+	u := o.UserOptions
+	if u.Username == "" {
+		u.Username = viper.GetString("user.username")
+	}
+	if u.Password == "" {
+		u.Password = viper.GetString("user.password")
+	}
+	if u.BearerToken == "" {
+		u.BearerToken = viper.GetString("user.token")
+	}
+}
+
+// Validate checks that the options are consistent.
+func (o *Options) Validate() error {
+	if o.Server == "" {
+		return fmt.Errorf("--server must not be empty")
+	}
+	if o.Timeout <= 0 {
+		return fmt.Errorf("--timeout must be positive")
+	}
+	return nil
+}

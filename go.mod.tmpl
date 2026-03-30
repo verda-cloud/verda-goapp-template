@@ -1,0 +1,27 @@
+module {{.Module}}
+
+go {{.GoVersion}}
+
+require (
+	github.com/verda-cloud/verdagostack v0.1.0
+{{- if eq .Placeholders.app_type "webapp"}}
+{{- if eq .Placeholders.server_type "gin"}}
+	github.com/gin-gonic/gin v1.12.0
+{{- if .Placeholders.with_observability}}
+	go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin v0.60.0
+{{- end}}
+{{- end}}
+{{- if or (eq .Placeholders.server_type "grpc") (eq .Placeholders.server_type "grpc-gateway")}}
+	google.golang.org/grpc v1.79.2
+	google.golang.org/protobuf v1.36.11
+{{- if eq .Placeholders.server_type "grpc-gateway"}}
+	github.com/grpc-ecosystem/grpc-gateway/v2 v2.28.0
+{{- end}}
+{{- end}}
+{{- end}}
+{{- if eq .Placeholders.app_type "cli"}}
+	github.com/spf13/cobra v1.10.2
+	github.com/spf13/pflag v1.0.10
+	github.com/spf13/viper v1.21.0
+{{- end}}
+)
