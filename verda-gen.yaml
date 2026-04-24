@@ -12,6 +12,7 @@ template:
     - "hooks/"
     - ".git/"
     - "requirements.md"
+    - "README.md"
     # Maintainer docs for AI / template authors (not part of generated apps)
     - "AGENTS.md"
     - "agent.md"

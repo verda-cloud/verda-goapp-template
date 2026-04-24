@@ -32,7 +32,7 @@ This repository is a **verdactl project template** (not a runnable Go app by its
 
 ## Do not assume
 
-- There is **no** root `README.md` in the template repo — only `README.md.tmpl` for generated projects.
+- The root `README.md` documents **this template repo** for humans; `README.md.tmpl` is the README rendered into generated projects. Don't confuse the two.
 - **grpc / grpc-gateway** assets may be described in `requirements.md` even if not every file exists yet in a given branch; trust `verda-gen.yaml` + glob under this repo for what is actually present.
 
 For a structured keyword → document map, use [`docs/ai/README.md`](docs/ai/README.md).
