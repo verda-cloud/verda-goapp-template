@@ -141,9 +141,14 @@ type Server struct {
 
 // NewServer creates a fully wired Server from the Config.
 func (c *Config) NewServer(_ context.Context) (*Server, error) {
-	grpcSrv := server.NewGRPCServer(c.GRPC, nil, nil, func(s *grpc.Server) {
-		// TODO: Register your gRPC service implementations here.
+	grpcSrv, err := server.NewGRPCServer(c.GRPC, nil, nil, func() (func(grpc.ServiceRegistrar), string) {
+		return func(s grpc.ServiceRegistrar) {
+			// TODO: Register your gRPC service implementations here.
+		}, "{{.AppName}}"
 	})
+	if err != nil {
+		return nil, err
+	}
 
 	return &Server{cfg: c, grpcSrv: grpcSrv}, nil
 }
@@ -174,14 +179,22 @@ type Server struct {
 
 // NewServer creates a fully wired Server from the Config.
 func (c *Config) NewServer(_ context.Context) (*Server, error) {
-	grpcSrv := server.NewGRPCServer(c.GRPC, nil, nil, func(s *grpc.Server) {
-		// TODO: Register your gRPC service implementations here.
+	grpcSrv, err := server.NewGRPCServer(c.GRPC, nil, nil, func() (func(grpc.ServiceRegistrar), string) {
+		return func(s grpc.ServiceRegistrar) {
+			// TODO: Register your gRPC service implementations here.
+		}, "{{.AppName}}"
 	})
+	if err != nil {
+		return nil, err
+	}
 
-	gatewaySrv := server.NewGRPCGatewayServer(c.HTTP, c.GRPC, nil, func(ctx context.Context, mux *runtime.ServeMux, endpoint string, opts []grpc.DialOption) error {
+	gatewaySrv, err := server.NewGRPCGatewayServer(c.HTTP, c.GRPC, nil, func(mux *runtime.ServeMux, conn *grpc.ClientConn) error {
 		// TODO: Register your gRPC-Gateway handlers here.
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
 
 	return &Server{cfg: c, grpcSrv: grpcSrv, gatewaySrv: gatewaySrv}, nil
 }

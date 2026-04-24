@@ -128,7 +128,7 @@ type ServerOptions struct {
 For gRPC services with protobuf.
 
 **Generated code uses:**
-- `server.NewGRPCServer(grpcOpts, tlsOpts, serverOpts, registerBuilder)` → `server.GRPCServer`
+- `server.NewGRPCServer(grpcOpts, tlsOpts, serverOpts, registerBuilder)` → `(*server.GRPCServer, error)`
 - `options.GRPCOptions` for listen address
 - Optional `options.TLSOptions` for mTLS
 - Health check + reflection registered automatically
@@ -154,8 +154,8 @@ type ServerOptions struct {
 For services that expose both gRPC and REST (HTTP→gRPC reverse proxy).
 
 **Generated code uses:**
-- `server.NewGRPCServer(...)` for the gRPC backend
-- `server.NewGRPCGatewayServer(insecureOpts, grpcOpts, secureOpts, registerHandler)` for the HTTP gateway
+- `server.NewGRPCServer(...)` → `(*server.GRPCServer, error)` for the gRPC backend
+- `server.NewGRPCGatewayServer(insecureOpts, grpcOpts, secureOpts, registerHandler)` → `(*server.GRPCGatewayServer, error)` for the HTTP gateway
 - Both servers run concurrently in `Run()`
 
 **Options struct:**
@@ -453,7 +453,7 @@ module {{.Module}}
 go {{.GoVersion}}
 
 require (
-	github.com/verda-cloud/verdagostack v0.1.0
+	github.com/verda-cloud/verdagostack v1.3.3
 {{- if eq .Placeholders.app_type "webapp"}}
 {{- if eq .Placeholders.server_type "gin"}}
 	github.com/gin-gonic/gin v1.12.0
@@ -462,7 +462,7 @@ require (
 {{- end}}
 {{- end}}
 {{- if or (eq .Placeholders.server_type "grpc") (eq .Placeholders.server_type "grpc-gateway")}}
-	google.golang.org/grpc v1.79.2
+	google.golang.org/grpc v1.79.3
 	google.golang.org/protobuf v1.36.11
 {{- if eq .Placeholders.server_type "grpc-gateway"}}
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.28.0
@@ -1010,10 +1010,15 @@ type Server struct {
 
 // NewServer creates a fully wired Server from the Config.
 func (c *Config) NewServer(_ context.Context) (*Server, error) {
-	grpcSrv := server.NewGRPCServer(c.GRPC, nil, nil, func(s *grpc.Server) {
-		// Register your gRPC service implementations here.
-		// Example: pb.RegisterYourServiceServer(s, &service.Impl{})
+	grpcSrv, err := server.NewGRPCServer(c.GRPC, nil, nil, func() (func(grpc.ServiceRegistrar), string) {
+		return func(s grpc.ServiceRegistrar) {
+			// Register your gRPC service implementations here.
+			// Example: pb.RegisterYourServiceServer(s, &service.Impl{})
+		}, "{{.AppName}}"
 	})
+	if err != nil {
+		return nil, err
+	}
 
 	return &Server{cfg: c, grpcSrv: grpcSrv}, nil
 }
@@ -1044,15 +1049,23 @@ type Server struct {
 
 // NewServer creates a fully wired Server from the Config.
 func (c *Config) NewServer(_ context.Context) (*Server, error) {
-	grpcSrv := server.NewGRPCServer(c.GRPC, nil, nil, func(s *grpc.Server) {
-		// Register your gRPC service implementations here.
+	grpcSrv, err := server.NewGRPCServer(c.GRPC, nil, nil, func() (func(grpc.ServiceRegistrar), string) {
+		return func(s grpc.ServiceRegistrar) {
+			// Register your gRPC service implementations here.
+		}, "{{.AppName}}"
 	})
+	if err != nil {
+		return nil, err
+	}
 
-	gatewaySrv := server.NewGRPCGatewayServer(c.HTTP, c.GRPC, nil, func(ctx context.Context, mux *runtime.ServeMux, endpoint string, opts []grpc.DialOption) error {
+	gatewaySrv, err := server.NewGRPCGatewayServer(c.HTTP, c.GRPC, nil, func(mux *runtime.ServeMux, conn *grpc.ClientConn) error {
 		// Register your gRPC-Gateway handlers here.
-		// Example: return pb.RegisterYourServiceHandlerFromEndpoint(ctx, mux, endpoint, opts)
+		// Example: return pb.RegisterYourServiceHandler(context.Background(), mux, conn)
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
 
 	return &Server{cfg: c, grpcSrv: grpcSrv, gatewaySrv: gatewaySrv}, nil
 }
@@ -1608,102 +1621,123 @@ func NewCmdVersion(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Comman
 }
 ```
 
-#### `internal/{{.AppName}}/cmd/greet/greet.go.tmpl` (if `with_sample_commands`)
+#### `internal/{{.AppName}}/cmd/_each_subcommands/{{.Item.name}}.go.tmpl`
 
-Based on `goapp-demo/internal/demo-cli/cmd/greet/greet.go`:
+Used for every CLI subcommand defined via the `subcommands` list placeholder.
+The generated command demonstrates the current verdastack TUI pattern:
+flags can pre-fill values, while the Bubble Tea wizard prompts for anything
+missing and supports rewinding without turning wizard-collected values into
+permanent presets.
 
 ```go
-package greet
+package {{.Item.name}}
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	cmdutil "{{.Module}}/internal/{{.AppName}}/cmd/util"
+	"github.com/verda-cloud/verdagostack/pkg/tui"
+	"github.com/verda-cloud/verdagostack/pkg/tui/wizard"
 )
 
-// Options holds the configuration for the greet command.
+// Options holds the configuration for the {{.Item.name}} command.
 type Options struct {
-	Name   string
-	Repeat int
-	Shout  bool
-
+	prompter tui.Prompter
+	status   tui.Status
 	cmdutil.IOStreams
+
+	Name string
+
+	nameSet bool
 }
 
 // NewOptions returns Options with sensible defaults.
 func NewOptions(ioStreams cmdutil.IOStreams) *Options {
-	return &Options{
-		Name:     "World",
-		Repeat:   1,
-		IOStreams: ioStreams,
-	}
+	return &Options{IOStreams: ioStreams}
 }
 
-// NewCmdGreet creates the greet cobra command.
-func NewCmdGreet(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
+// NewCmd{{pascalCase .Item.name}} creates the {{.Item.name}} cobra command.
+func NewCmd{{pascalCase .Item.name}}(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 	o := NewOptions(ioStreams)
 
 	cmd := &cobra.Command{
-		Use:   "greet",
-		Short: "Greet someone with a friendly message",
-		Long: cmdutil.LongDesc(`
-			Greet prints a greeting message. You can customize the name,
-			repeat count, and style.`),
+		Use:   "{{.Item.name}}",
+		Short: "{{.Item.description}}",
+		Long:  cmdutil.LongDesc(`{{.Item.description}}`),
 		Example: cmdutil.Examples(`
-			# Simple greeting
-			{{.AppName}} greet
+			# Run interactively; wizard prompts for missing values
+			{{$.AppName}} {{.Item.name}}
 
-			# Greet a specific person
-			{{.AppName}} greet --name Alice
-
-			# Shout the greeting 3 times
-			{{.AppName}} greet --name Bob --repeat 3 --shout`),
-		Run: func(cmd *cobra.Command, args []string) {
-			cmdutil.CheckErr(o.Complete(f, cmd, args))
-			cmdutil.CheckErr(o.Validate())
-			cmdutil.CheckErr(o.Run())
+			# Provide flags to skip wizard steps
+			{{$.AppName}} {{.Item.name}} --name "World"`),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := o.Complete(f, cmd, args); err != nil {
+				return err
+			}
+			if err := o.Validate(); err != nil {
+				return err
+			}
+			return o.Run(cmd.Context())
 		},
 	}
 
-	cmd.Flags().StringVarP(&o.Name, "name", "n", o.Name, "Name of the person to greet")
-	cmd.Flags().IntVarP(&o.Repeat, "repeat", "r", o.Repeat, "Number of times to repeat the greeting")
-	cmd.Flags().BoolVarP(&o.Shout, "shout", "s", o.Shout, "Print the greeting in uppercase")
+	cmd.Flags().StringVar(&o.Name, "name", "", "name to greet")
 
 	return cmd
 }
 
-// Complete fills in any derived fields from flags/args.
-func (o *Options) Complete(f cmdutil.Factory, cmd *cobra.Command, args []string) error {
-	if len(args) > 0 {
-		o.Name = args[0]
-	}
+// Complete derives fields from Factory and command context.
+func (o *Options) Complete(f cmdutil.Factory, cmd *cobra.Command, _ []string) error {
+	o.prompter = f.Prompter()
+	o.status = f.Status()
+	o.nameSet = cmd.Flags().Changed("name")
 	return nil
 }
 
-// Validate checks that the options are consistent.
+// Validate checks that options are consistent.
 func (o *Options) Validate() error {
-	if o.Name == "" {
-		return fmt.Errorf("name must not be empty")
-	}
-	if o.Repeat < 1 {
-		return fmt.Errorf("repeat must be at least 1, got %d", o.Repeat)
-	}
 	return nil
 }
 
-// Run executes the greet logic.
-func (o *Options) Run() error {
-	msg := fmt.Sprintf("Hello, %s!", o.Name)
-	if o.Shout {
-		msg = strings.ToUpper(msg)
+// Run executes the {{.Item.name}} logic.
+func (o *Options) Run(ctx context.Context) error {
+	flow := &wizard.Flow{
+		Name: "{{.Item.name}}",
+		Steps: []wizard.Step{
+			{
+				Name:        "name",
+				Description: "What is your name?",
+				Prompt:      wizard.TextInputPrompt,
+				Required:    true,
+				Default:     func(_ map[string]any) any { return "World" },
+				Validate: func(v any) error {
+					if strings.TrimSpace(v.(string)) == "" {
+						return fmt.Errorf("name must not be empty")
+					}
+					return nil
+				},
+				Setter: func(v any) { o.Name = v.(string) },
+				Resetter: func() {
+					if !o.nameSet {
+						o.Name = ""
+					}
+				},
+				IsSet: func() bool { return o.nameSet },
+				Value: func() any { return o.Name },
+			},
+		},
 	}
 
-	for range o.Repeat {
-		fmt.Fprintln(o.Out, msg)
+	engine := wizard.NewEngine(o.prompter, o.status)
+	if err := engine.Run(ctx, flow); err != nil {
+		return err
 	}
+
+	fmt.Fprintf(o.Out, "Hello, %s!\n", o.Name)
 	return nil
 }
 ```

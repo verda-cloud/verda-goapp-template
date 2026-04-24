@@ -3,7 +3,7 @@ module {{.Module}}
 go {{.GoVersion}}
 
 require (
-	github.com/verda-cloud/verdagostack v0.1.0
+	github.com/verda-cloud/verdagostack v1.3.3
 {{- if eq .Placeholders.app_type "webapp"}}
 {{- if eq .Placeholders.server_type "gin"}}
 	github.com/gin-gonic/gin v1.12.0
@@ -12,7 +12,7 @@ require (
 {{- end}}
 {{- end}}
 {{- if or (eq .Placeholders.server_type "grpc") (eq .Placeholders.server_type "grpc-gateway")}}
-	google.golang.org/grpc v1.79.2
+	google.golang.org/grpc v1.79.3
 	google.golang.org/protobuf v1.36.11
 {{- if eq .Placeholders.server_type "grpc-gateway"}}
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.28.0
